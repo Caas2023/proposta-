@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de Proposta - Caas Express</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .page-a4 { 
+            width: 210mm; 
+            min-height: 297mm; 
+            padding: 20mm; 
+            margin: auto; 
+            background: white;
+            display: flex;
+            flex-direction: column;
+        }
+        .bg-caas { background-color: #25408f; }
+        .text-caas { color: #25408f; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col lg:flex-row">
+
+    <!-- EDITOR (LATERAL ESQUERDA) -->
+    <div class="w-full lg:w-[420px] bg-white p-6 shadow-xl h-screen overflow-y-auto no-print border-r">
+        <h2 class="text-xl font-bold mb-6 text-gray-800 flex items-center gap-2">📝 Editor de Proposta</h2>
+        
+        <div class="space-y-6">
+            
+            <!-- IDENTIDADE DA EMPRESA -->
+            <div class="border-b pb-4">
+                <h3 class="font-bold text-blue-700 text-xs mb-3 uppercase tracking-wider">Identidade da Empresa</h3>
+                <div class="space-y-2">
+                    <div>
+                        <label class="text-[10px] font-bold text-gray-400 uppercase">Logo</label>
+                        <input type="file" id="logoInput" accept="image/*" class="w-full text-xs border p-1 rounded">
+                    </div>
+                    <input type="text" id="inEmpresa" placeholder="Nome da Empresa" oninput="render()" class="w-full p-2 border rounded text-sm shadow-sm font-bold">
+                    <input type="text" id="inResponsavel" placeholder="Nome do Responsável" oninput="render()" class="w-full p-2 border rounded text-sm shadow-sm">
+                    <input type="text" id="inWhats" placeholder="WhatsApp (ex: (11) 99999-9999)" oninput="render()" class="w-full p-2 border rounded text-sm shadow-sm">
+                    <input type="text" id="inEmail" placeholder="E-mail de contato" oninput="render()" class="w-full p-2 border rounded text-sm shadow-sm">
+                </div>
+            </div>
+
+            <!-- FATURAMENTO / PAGAMENTO -->
+            <div class="border-b pb-4">
+                <h3 class="font-bold text-blue-700 text-xs mb-3 uppercase tracking-wider">Faturamento / Pagamento</h3>
+                <input type="text" id="inModo" placeholder="Periodicidade (Ex: Quinzenal)" oninput="render()" class="w-full p-2 border rounded mb-2 text-sm shadow-sm">
+                <div class="grid grid-cols-2 gap-2 mb-2">
+                    <input type="text" id="inFecha" placeholder="Fechamento" oninput="render()" class="w-full p-2 border rounded text-sm shadow-sm">
+                    <input type="text" id="inPaga" placeholder="Pagamento" oninput="render()" class="w-full p-2 border rounded text-sm shadow-sm">
+                </div>
+                <textarea id="inRegra" placeholder="Informações adicionais de pagamento..." oninput="render()" class="w-full p-2 border rounded text-sm shadow-sm" rows="2"></textarea>
+            </div>
+
+            <!-- SERVIÇOS E PREÇOS -->
+            <div class="border-b pb-4">
+                <h3 class="font-bold text-blue-700 text-xs mb-3 uppercase tracking-wider">Serviços e Preços</h3>
+                <div id="itensEditor" class="space-y-2"></div>
+                <button onclick="addItem()" class="w-full text-xs bg-blue-50 text-blue-700 border border-blue-200 p-2 rounded mt-2 hover:bg-blue-100">+ Adicionar Serviço</button>
+            </div>
+
+            <!-- OBSERVAÇÕES -->
+            <div class="border-b pb-4">
+                <h3 class="font-bold text-blue-700 text-xs mb-3 uppercase tracking-wider">Observações Gerais</h3>
+                <div id="obsEditor" class="space-y-2"></div>
+                <button onclick="addObs()" class="w-full text-xs bg-gray-50 text-gray-600 border border-gray-200 p-2 rounded mt-2 hover:bg-gray-100">+ Adicionar Observação</button>
+            </div>
+
+            <button onclick="baixarPDF()" class="w-full bg-caas text-white font-bold py-4 rounded-xl shadow-lg hover:brightness-110 transition-all mt-4 mb-10">
+                BAIXAR PROPOSTA EM PDF
+            </button>
+        </div>
+    </div>
+
+    <!-- DOCUMENTO (VISUALIZAÇÃO A4) -->
+    <div class="flex-1 bg-gray-300 p-4 lg:p-8 overflow-y-auto h-screen flex justify-center">
+        <div id="proposta" class="page-a4 shadow-2xl">
+            
+            <!-- CABEÇALHO DINÂMICO -->
+            <div class="flex justify-between items-start mb-10">
+                <div class="w-40 h-24 flex items-center justify-start overflow-hidden">
+                    <img id="vLogo" src="" class="hidden max-w-full max-h-full object-contain">
+                    <div id="placeholderLogo" class="text-gray-300 italic text-xs border-2 border-dashed p-4 rounded">Sua Logo</div>
+                </div>
+                <div class="text-right">
+                    <h1 id="vEmpresa" class="text-4xl font-extrabold text-caas leading-none uppercase tracking-tighter">EMPRESA</h1>
+                    <p id="vResponsavel" class="text-lg font-semibold text-gray-500">Responsável</p>
+                    <p id="vData" class="text-sm text-gray-400 mt-2 font-medium"></p>
+                </div>
+            </div>
+
+            <!-- TÍTULO AZUL -->
+            <div class="bg-caas text-white py-3 px-6 rounded-md mb-8 text-center">
+                <h2 class="text-xl font-bold uppercase tracking-widest">Proposta de Prestação de Serviços</h2>
+            </div>
+
+            <!-- TABELA DE SERVIÇOS -->
+            <table class="w-full border-collapse mb-8 text-sm">
+                <thead>
+                    <tr class="bg-gray-50 text-gray-600 border-b-2 border-gray-100">
+                        <th class="p-4 text-left font-bold uppercase">Item / Serviço</th>
+                        <th class="p-4 text-left font-bold uppercase w-48">Investimento</th>
+                    </tr>
+                </thead>
+                <tbody id="vTabela" class="text-gray-800">
+                    <!-- Gerado por JS -->
+                </tbody>
+            </table>
+
+            <!-- REGRAS FIXAS -->
+            <div class="mb-8">
+                <h3 class="text-caas font-extrabold uppercase text-sm border-b-2 border-blue-50 pb-1 mb-3">Regras de Atendimento</h3>
+                <div class="text-sm space-y-2 leading-relaxed">
+                    <p><strong>Deslocamento:</strong> Não cobramos deslocamento para atendimentos dentro da cidade de São Paulo.</p>
+                    <p><strong>Agendamentos:</strong> Serviços agendados possuem taxa de deslocamento cobrada independentemente do local. Em caso de cancelamento, a taxa é devida se o profissional já tiver iniciado o trajeto.</p>
+                </div>
+            </div>
+
+            <!-- FATURAMENTO DINÂMICO -->
+            <div class="mb-8">
+                <h3 class="text-caas font-extrabold uppercase text-sm border-b-2 border-blue-50 pb-1 mb-3">Forma de Pagamento</h3>
+                <div class="text-sm leading-relaxed bg-blue-50/30 p-4 rounded-lg border border-blue-100">
+                    <p>Trabalhamos com faturamento <strong><span id="vModo">...</span></strong>.</p>
+                    <p><strong>Fechamento:</strong> <span id="vFecha">...</span> | <strong>Pagamento:</strong> <span id="vPaga">...</span></p>
+                    <p id="vRegra" class="mt-2 text-gray-600 italic text-xs"></p>
+                </div>
+            </div>
+
+            <!-- OBSERVAÇÕES DINÂMICAS -->
+            <div class="mb-10">
+                <h3 class="text-caas font-extrabold uppercase text-sm border-b-2 border-blue-50 pb-1 mb-3">Observações Gerais</h3>
+                <ul id="vObs" class="list-disc ml-5 text-sm space-y-2 text-gray-700">
+                    <!-- Gerado por JS -->
+                </ul>
+            </div>
+
+            <!-- RODAPÉ DINÂMICO -->
+            <div class="mt-auto pt-8 border-t border-gray-100 flex justify-between items-end">
+                <div class="text-sm">
+                    <p class="font-bold text-caas mb-1 uppercase text-xs">Contato para Solicitações:</p>
+                    <p class="text-gray-700">WhatsApp: <strong id="vWhats"></strong></p>
+                    <p class="text-gray-700">E-mail: <strong id="vEmail"></strong></p>
+                </div>
+                <div class="text-right italic text-[10px] text-gray-400">
+                    Documento gerado eletronicamente e válido por 15 dias.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Dados Iniciais Editáveis
+        let config = {
+            empresa: "Caas Express",
+            responsavel: "Gilmara Andrade",
+            whats: "(11) 95724-8425",
+            email: "contato@caasexpresss.com"
+        };
+
+        let itens = [
+            { desc: "Saída mínima (até 8 quilômetros)", valor: "R$ 0,00", destaque: false },
+            { desc: "Quilômetro Adicional (após 8km)", valor: "R$ 2,50 por KM", destaque: false },
+            { desc: "Tolerância de Espera no Local", valor: "20 min (excedente: R$ 0,70/min)", destaque: false },
+            { desc: "Ponto Adicional (mesma rota)", valor: "R$ 15,00", destaque: false },
+            { desc: "Taxa de Cancelamento (após deslocamento)", valor: "R$ 20,00", destaque: true }
+        ];
+
+        let obs = [
+            "Atendimento rápido e eficiente.",
+            "Respeito às normas de segurança.",
+            "Material acima de 20kg: R$ 2,00 por quilo adicional.",
+            "Material maior que o tamanho do baú: consultar adicional.",
+            "Serviços em cartórios e aeroportos: consultar taxa fixa."
+        ];
+
+        // Preencher inputs iniciais
+        function initInputs() {
+            document.getElementById('inEmpresa').value = config.empresa;
+            document.getElementById('inResponsavel').value = config.responsavel;
+            document.getElementById('inWhats').value = config.whats;
+            document.getElementById('inEmail').value = config.email;
+            render();
+        }
+
+        function addItem() { itens.push({ desc: "Novo Serviço", valor: "R$ 0,00", destaque: false }); render(); }
+        function addObs() { obs.push("Nova observação..."); render(); }
+        function removeIt(i) { itens.splice(i, 1); render(); }
+        function removeObs(i) { obs.splice(i, 1); render(); }
+
+        function render() {
+            // Atualizar Cabeçalho e Rodapé
+            document.getElementById('vEmpresa').innerText = document.getElementById('inEmpresa').value;
+            document.getElementById('vResponsavel').innerText = document.getElementById('inResponsavel').value;
+            document.getElementById('vWhats').innerText = document.getElementById('inWhats').value;
+            document.getElementById('vEmail').innerText = document.getElementById('inEmail').value;
+
+            // Data
+            const d = new Date();
+            const meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+            document.getElementById('vData').innerText = `${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
+
+            // Faturamento
+            document.getElementById('vModo').innerText = document.getElementById('inModo').value || '...';
+            document.getElementById('vFecha').innerText = document.getElementById('inFecha').value || '...';
+            document.getElementById('vPaga').innerText = document.getElementById('inPaga').value || '...';
+            document.getElementById('vRegra').innerText = document.getElementById('inRegra').value;
+
+            // Renderizar Tabela e seus editores
+            const vTabela = document.getElementById('vTabela');
+            const edItens = document.getElementById('itensEditor');
+            vTabela.innerHTML = ''; edItens.innerHTML = '';
+            itens.forEach((it, i) => {
+                vTabela.innerHTML += `
+                    <tr class="border-b border-gray-50 ${it.destaque ? 'text-red-500 font-semibold' : ''}">
+                        <td class="p-4">${it.desc}</td>
+                        <td class="p-4 font-bold italic">${it.valor}</td>
+                    </tr>`;
+                
+                edItens.innerHTML += `
+                    <div class="flex gap-1 items-center bg-gray-50 p-2 rounded border border-gray-200">
+                        <input type="checkbox" ${it.destaque ? 'checked' : ''} onchange="itens[${i}].destaque=this.checked; render()">
+                        <input type="text" value="${it.desc}" oninput="itens[${i}].desc=this.value; render()" class="text-[10px] p-1 flex-1 border rounded shadow-inner">
+                        <input type="text" value="${it.valor}" oninput="itens[${i}].valor=this.value; render()" class="text-[10px] p-1 w-16 border rounded shadow-inner">
+                        <button onclick="removeIt(${i})" class="text-red-400 text-xs px-1 hover:scale-125">✕</button>
+                    </div>`;
+            });
+
+            // Renderizar Observações e seus editores
+            const vObsArea = document.getElementById('vObs');
+            const edObs = document.getElementById('obsEditor');
+            vObsArea.innerHTML = ''; edObs.innerHTML = '';
+            obs.forEach((o, i) => {
+                vObsArea.innerHTML += `<li>${o}</li>`;
+                edObs.innerHTML += `
+                    <div class="flex gap-1">
+                        <input type="text" value="${o}" oninput="obs[${i}]=this.value; render()" class="w-full text-[10px] p-1 border rounded shadow-inner">
+                        <button onclick="removeObs(${i})" class="text-red-400 text-xs px-1 hover:scale-125">✕</button>
+                    </div>`;
+            });
+        }
+
+        // Carregar Logo
+        document.getElementById('logoInput').addEventListener('change', function(e) {
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const img = document.getElementById('vLogo');
+                img.src = ev.target.result;
+                img.classList.remove('hidden');
+                document.getElementById('placeholderLogo').classList.add('hidden');
+            }
+            reader.readAsDataURL(e.target.files[0]);
+        });
+
+        // Gerar PDF
+        async function baixarPDF() {
+            const element = document.getElementById('proposta');
+            const canvas = await html2canvas(element, { scale: 3, useCORS: true });
+            const imgData = canvas.toDataURL('image/png');
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            pdf.addImage(imgData, 'PNG', 0, 0, 210, 297);
+            pdf.save(`Proposta_${document.getElementById('inEmpresa').value.replace(/\s/g, '_')}.pdf`);
+        }
+
+        initInputs();
+    </script>
+</body>
+</html>
